@@ -1,0 +1,55 @@
+#!/bin/bash
+# uConsole CM4 4G(SIM7600G-H)电源控制 — pinctrl 版(BCM 编号)
+#   BCM24 = 主电源使能/电源闩锁;BCM15 = PWRKEY
+# 关机用 BCM24 "低→高→低"脉冲复位电源闩锁 + ~20s 彻底断电(官方 stopLTE 时序;
+#   PWRKEY 关机会被自动开机顶回来,不可用)。
+# ⚠️ 模组工作在 9001(QMI)composition。GPIO 冷上电后 SIM7600 的 QMI 子系统约 15s 才就绪;
+#    关键:必须等 QMI 真就绪(qmicli 能拿到型号)再启动 ModemManager,否则 MM 会抓不到
+#    cdc-wdm0、退化用 ttyUSB2 走 PPP,nmcli 拨号 "No carrier"。所以上电后停 MM、轮询等
+#    QMI、再起 MM —— 不需要 AT+CRESET(那是多绕一个重启周期,白白慢 ~45s)。
+# 用法: uconsole-4g-cm4 enable | disable
+set -uo pipefail
+PWR=24
+KEY=15
+WDM=/dev/cdc-wdm0
+
+enable4g() {
+  echo "[4G] 上电 uConsole CM4 4G 模组..."
+  sudo systemctl stop ModemManager 2>/dev/null || true   # QMI 就绪前不让 MM probe(否则退化 ttyUSB2)
+  sudo pinctrl set $PWR op dh      # 主电源 ON
+  sudo pinctrl set $KEY op dh      # PWRKEY 拉高
+  sleep 5
+  sudo pinctrl set $KEY dl         # PWRKEY 松开(开机脉冲)
+  echo "[4G] 等待 QMI 子系统就绪(冷启动约 15s)..."
+  ok=0
+  for i in $(seq 1 30); do
+    if [ -e "$WDM" ] && sudo timeout 4 qmicli -d "$WDM" --dms-get-model 2>/dev/null | grep -q SIMCOM; then
+      echo "[4G] QMI 就绪。"; ok=1; break
+    fi
+    sleep 2
+  done
+  [ "$ok" = 0 ] && echo "[4G] 警告:QMI 探测超时,仍尝试启动 MM。"
+  sudo systemctl start ModemManager 2>/dev/null || true
+  echo "[4G] 等待 ModemManager 用 QMI 识别模组..."
+  for i in $(seq 1 30); do
+    mmcli -m any 2>/dev/null | grep -q "cdc-wdm0 (qmi)" && { echo "[4G] 模组就绪(QMI)。"; break; }
+    sleep 1
+  done
+  echo "[4G] 完成。"
+}
+
+disable4g() {
+  echo "[4G] 关闭 4G 模组(BCM24 关机脉冲,约 20s)..."
+  sudo pinctrl set $PWR op dl      # 24=0
+  sudo pinctrl set $PWR dh         # 24=1
+  sleep 3
+  sudo pinctrl set $PWR dl         # 24=0
+  sleep 20                         # 等模组彻底关机(官方 stopLTE 同款)
+  echo "[4G] 完成。"
+}
+
+case "${1:-}" in
+  enable)  enable4g ;;
+  disable) disable4g ;;
+  *) echo "用法: $0 enable|disable"; exit 3 ;;
+esac

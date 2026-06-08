@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=uConsole 网络托盘
+Comment=4G / 热点 一键控制(AppIndicator 托盘菜单)
+Exec=python3 /home/duanwy/uconsole-tray.py
+Icon=network-cellular-signal-excellent
+Terminal=false
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;
+NoDisplay=true

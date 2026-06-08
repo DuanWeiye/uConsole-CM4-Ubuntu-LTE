@@ -1,0 +1,36 @@
+#!/bin/bash
+# uConsole 一键网络控制:4G / 4G+热点 / 关闭
+# 依赖:uconsole-4g-cm4(模组上电)+ NetworkManager 连接 lte / hotspot
+set -uo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin:$PATH
+
+case "${1:-}" in
+  4g)
+    echo "[net] 开启 4G..."
+    uconsole-4g-cm4 enable
+    sudo nmcli con up lte || echo "[net] 提示:lte 拨号失败(检查 SIM 卡 / APN)"
+    ;;
+  4g-ap|ap)
+    echo "[net] 开启 4G + 热点..."
+    uconsole-4g-cm4 enable
+    sudo nmcli con up lte || echo "[net] 提示:lte 拨号失败(检查 SIM 卡 / APN)"
+    echo "[net] 启用热点(wlan0 切 AP,会断开当前 WiFi)..."
+    sudo nmcli con up hotspot
+    echo "[net] 热点已开:SSID=DuanWY-uConsole  本机=192.168.250.1"
+    ;;
+  off)
+    echo "[net] 关闭热点 / 4G / 模组..."
+    sudo nmcli con down hotspot 2>/dev/null
+    sudo nmcli con down lte 2>/dev/null
+    uconsole-4g-cm4 disable
+    echo "[net] 已关闭(wlan0 可重新连回普通 WiFi)"
+    ;;
+  status)
+    echo "=== 模组 ==="; mmcli -L 2>/dev/null
+    echo "=== 连接 ==="; nmcli -t -f NAME,TYPE,DEVICE con show --active
+    echo "=== IP ==="; ip -4 -br addr show | grep -E 'wlan0|usb0|ppp|ww'
+    ;;
+  *)
+    echo "用法: uconsole-net 4g | 4g-ap | off | status"
+    exit 1 ;;
+esac

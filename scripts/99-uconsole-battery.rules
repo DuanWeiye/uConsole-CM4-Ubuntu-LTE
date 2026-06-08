@@ -1,0 +1,2 @@
+# uConsole 电池限充 4.1V 延寿:驱动探测到电池即刻限制,避免开机早期被默认 4.2V 充满
+SUBSYSTEM=="power_supply", KERNEL=="axp20x-battery", ATTR{voltage_max}="4100000"
