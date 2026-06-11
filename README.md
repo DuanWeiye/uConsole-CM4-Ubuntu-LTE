@@ -113,15 +113,13 @@ cp tray/uconsole-tray.desktop ~/.config/autostart/
 # Edit the Exec= path in the .desktop if you put the script elsewhere.
 ```
 
-#### 7. (Optional) Battery longevity — cap charge at 4.1 V
+#### 7. Battery longevity — note: software charge-limit does **not** work on this hardware
 
-The AXP221 PMIC only accepts 4.1 V or 4.2 V as the charge ceiling (no percentage cutoff). This udev rule caps it at 4.1 V the instant the battery is probed (avoids the boot-time window where it tops to 4.2 V):
-
-```bash
-sudo install -m 644 scripts/99-uconsole-battery.rules /etc/udev/rules.d/99-uconsole-battery.rules
-sudo udevadm control --reload-rules && sudo udevadm trigger -s power_supply
-cat /sys/class/power_supply/axp20x-battery/voltage_max   # 4100000
-```
+> ⚠️ **Don't bother trying to cap the charge voltage in software — it has no effect on the uConsole.** An earlier version of this guide suggested writing `voltage_max=4100000` (via sysfs or a udev rule). Testing proved it useless: the AXP221 driver does accept the value and even writes it into the PMIC charge-target register (`REG33` bit[6:5]), but **that target bit does not govern the actual charge-termination voltage on this board**. With the limit set to 4.1 V for 3 days straight, the battery still charged to 4.186 V and kept "Charging". The real charge circuit ignores it.
+>
+> The only way to truly limit charging would be to install `i2c-tools` and toggle the AXP charge-enable bit (`REG33` bit7) directly over I²C (bus 0, addr 0x34) with a polling daemon that emulates a charge switch — but that bypasses the kernel driver and pokes a battery register, so it's not included here.
+>
+> **For battery longevity, just don't keep it plugged in at 100 % 24/7** — unplug when full, run it down to ~30–40 %, then recharge. That helps Li-ion lifespan more than any voltage cap would. Also note: a charge cap only limits the peak *while charging*; it never drains an already-full battery — to bring the level down you have to run on battery.
 
 ### Usage
 
@@ -271,15 +269,13 @@ cp tray/uconsole-tray.desktop ~/.config/autostart/
 # 若脚本放别处,改 .desktop 里的 Exec= 路径。
 ```
 
-#### 7.(可选)电池延寿——限充 4.1 V
+#### 7. 电池延寿——提示:软件限充在此硬件上**无效**
 
-AXP221 PMIC 的充电上限只接受 4.1 V / 4.2 V 两档(没有按百分比断充)。这条 udev 规则在电池一被探测到就限到 4.1 V(避开开机早期被默认 4.2 V 充满的窗口):
-
-```bash
-sudo install -m 644 scripts/99-uconsole-battery.rules /etc/udev/rules.d/99-uconsole-battery.rules
-sudo udevadm control --reload-rules && sudo udevadm trigger -s power_supply
-cat /sys/class/power_supply/axp20x-battery/voltage_max   # 4100000
-```
+> ⚠️ **别试图用软件限制充电电压,uConsole 上没用。** 本指南早期版本曾建议写 `voltage_max=4100000`(经 sysfs 或 udev 规则)。实测证明无效:AXP221 驱动确实接受这个值、甚至会把它写进 PMIC 充电目标电压寄存器(`REG33` bit[6:5]),但**这块板子上那个目标位根本不决定实际充电终止电压**。把限制设为 4.1 V 连续生效 3 天,电池照样充到 4.186 V 且一直 "Charging"。真正的充电电路无视它。
+>
+> 唯一能真正限充的办法是装 `i2c-tools`、用轮询服务通过 I²C(bus 0,地址 0x34)直接翻转 AXP 充电使能位(`REG33` bit7)来模拟"充电开关"——但那绕过内核驱动、直戳电池寄存器,故本项目不收录。
+>
+> **想延寿,就别 24/7 满电插着** —— 充满拔掉、用到 ~30–40% 再充,这比任何电压上限都更有效。另注意:限充只压"充电时"的峰值,**不会把已经充满的电主动放下来**——要让电量下降,必须拔电用电。
 
 ### 用法
 
